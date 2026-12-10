@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --color-red: #E11D2E;
+    --color-black: #111111;
+    --color-white: #FFFFFF;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #111111;
+    color: #FFFFFF;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -14px, 0);
+  }
+}
+
+@keyframes scanSweep {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(380%);
+  }
+}
+
+@keyframes redBorderGlow {
+  0%, 100% {
+    box-shadow: 0 0 22px rgba(225, 29, 46, 0.25), inset 0 0 0 1px rgba(225, 29, 46, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 38px rgba(225, 29, 46, 0.48), inset 0 0 0 1px rgba(225, 29, 46, 0.85);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 7s ease-in-out infinite;
+}
+
+.animate-scan-sweep {
+  animation: scanSweep 2.1s linear infinite;
+}
+
+.animate-red-glow {
+  animation: redBorderGlow 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
