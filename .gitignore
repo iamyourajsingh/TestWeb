@@ -1,26 +1,9 @@
-# Frontend
 node_modules/
 build/
 dist/
 coverage/
-
-# System and logs
 .DS_Store
 *.log
-
-# Secrets
 .env*
+.env.local
 !.env.example
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-
-# Local database
-*.db
-
-# Generated files
-screenshots/
-reports/
