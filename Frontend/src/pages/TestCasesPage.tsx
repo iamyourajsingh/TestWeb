@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { ChevronDown, ChevronRight, Edit2, Plus, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Edit2, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { testCasesApi } from '../services/apiService';
 import { TestCase, TestPriority, TestStatus } from '../types/testing';
@@ -50,6 +50,7 @@ export const TestCasesPage: React.FC = () => {
   });
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof TestCaseFormState, string>>>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<TestCase | null>(null);
 
@@ -233,6 +234,39 @@ export const TestCasesPage: React.FC = () => {
     }
   };
 
+  const handleGenerate = async () => {
+    if (projectFilter === 'All') {
+      notify({
+        title: 'Select a project',
+        message: 'Choose a scanned project in the project filter before generating tests.',
+        variant: 'warning',
+      });
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const result = await testCasesApi.generate(projectFilter);
+      setTestCases((previous) => [
+        ...result.data.testCases.filter((item) => !previous.some((existing) => existing.id === item.id)),
+        ...previous,
+      ]);
+      notify({
+        title: 'Test generation completed',
+        message: `${result.data.generatedCount} new test(s) generated from the project scan.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      notify({
+        title: 'Test generation failed',
+        message: err instanceof Error ? err.message : 'Unable to generate test cases.',
+        variant: 'error',
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -249,14 +283,25 @@ export const TestCasesPage: React.FC = () => {
             Author, prioritize, and inspect regression test steps and expected assertions.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#E11D2E] px-4 py-2 text-xs font-semibold text-white shadow-[0_0_20px_rgba(225,29,46,0.4)] transition-all hover:bg-[#B91C1C] whitespace-nowrap shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Create Test Case</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void handleGenerate()}
+            disabled={isGenerating || dataMode === 'demo' || projectFilter === 'All'}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-[#161616] px-4 py-2 text-xs font-semibold text-white hover:border-[#E11D2E] disabled:opacity-50 whitespace-nowrap"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>{isGenerating ? 'Generating...' : 'Generate from Scan'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#E11D2E] px-4 py-2 text-xs font-semibold text-white shadow-[0_0_20px_rgba(225,29,46,0.4)] transition-all hover:bg-[#B91C1C] whitespace-nowrap shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Create Test Case</span>
+          </button>
+        </div>
       </div>
 
       {/* Search and Filters */}

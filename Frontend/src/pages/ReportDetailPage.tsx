@@ -12,13 +12,14 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { downloadReportAsPdf } from '../utils/pdfExport';
+import { reportsApi } from '../services/apiService';
 import { EmptyState } from '../components/ui/StateViews';
 import { SafeImage } from '../components/ui/SafeImage';
 
 export const ReportDetailPage: React.FC = () => {
   const { reportId } = useParams<{ reportId: string }>();
   const navigate = useNavigate();
-  const { reports, notify } = useApp();
+  const { reports, dataMode, notify } = useApp();
 
   const report = useMemo(
     () => reports.find((r) => r.id === decodeURIComponent(reportId || '')),
@@ -37,13 +38,25 @@ export const ReportDetailPage: React.FC = () => {
     );
   }
 
-  const handleDownloadPdf = () => {
-    downloadReportAsPdf(report);
-    notify({
-      title: 'PDF downloaded',
-      message: `${report.id}-report.pdf saved.`,
-      variant: 'success',
-    });
+  const handleDownloadPdf = async () => {
+    try {
+      if (dataMode === 'live') {
+        await reportsApi.downloadPdf(report.id);
+      } else {
+        downloadReportAsPdf(report);
+      }
+      notify({
+        title: 'PDF downloaded',
+        message: `${report.id}-report.pdf saved.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      notify({
+        title: 'PDF download failed',
+        message: err instanceof Error ? err.message : 'Unable to download report.',
+        variant: 'error',
+      });
+    }
   };
 
   return (
@@ -75,7 +88,7 @@ export const ReportDetailPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={handleDownloadPdf}
+            onClick={() => void handleDownloadPdf()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#E11D2E] px-4 py-2 text-xs font-semibold text-white shadow-[0_0_20px_rgba(225,29,46,0.45)] transition-all hover:bg-[#B91C1C]"
           >
             <Download className="h-3.5 w-3.5" />

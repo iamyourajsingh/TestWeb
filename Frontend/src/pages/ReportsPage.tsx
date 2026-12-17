@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Download, Eye, FileBarChart2, Plus, Search, Sparkles } from 'lucide-react';
@@ -33,6 +33,12 @@ export const ReportsPage: React.FC = () => {
   const [projectName, setProjectName] = useState(projects[0]?.name || 'All Projects');
   const [titleError, setTitleError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (projects.length > 0 && !projects.some((project) => project.name === projectName)) {
+      setProjectName(projects[0].name);
+    }
+  }, [projects, projectName]);
+
   const filteredReports = useMemo(() => {
     if (typeFilter === 'All') return reports;
     return reports.filter((r) => r.type === typeFilter);
@@ -54,13 +60,25 @@ export const ReportsPage: React.FC = () => {
     );
   }, [executionRuns, runSearch]);
 
-  const handleDownloadPdf = (report: ReportRecord) => {
-    downloadReportAsPdf(report);
-    notify({
-      title: 'PDF Report downloaded',
-      message: `${report.id}-report.pdf saved to your device.`,
-      variant: 'success',
-    });
+  const handleDownloadPdf = async (report: ReportRecord) => {
+    try {
+      if (dataMode === 'live') {
+        await reportsApi.downloadPdf(report.id);
+      } else {
+        downloadReportAsPdf(report);
+      }
+      notify({
+        title: 'PDF Report downloaded',
+        message: `${report.id}-report.pdf saved to your device.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      notify({
+        title: 'PDF download failed',
+        message: err instanceof Error ? err.message : 'Unable to download report.',
+        variant: 'error',
+      });
+    }
   };
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -231,7 +249,7 @@ export const ReportsPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => handleDownloadPdf(previewReport)}
+                onClick={() => void handleDownloadPdf(previewReport)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#E11D2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#B91C1C] whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -317,7 +335,7 @@ export const ReportsPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDownloadPdf(rep)}
+                          onClick={() => void handleDownloadPdf(rep)}
                           className="inline-flex items-center gap-1 rounded-lg bg-[#E11D2E] px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#B91C1C] whitespace-nowrap"
                         >
                           <Download className="h-3.5 w-3.5" />

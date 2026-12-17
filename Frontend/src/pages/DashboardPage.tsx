@@ -41,7 +41,7 @@ export const DashboardPage: React.FC = () => {
 
   const metrics = useMemo(() => {
     const totalProjects = projects.length;
-    const websitesScanned = scans.length + projects.length;
+    const websitesScanned = scans.length;
     const testsCompleted = testCases.filter(
       (tc) => tc.status === 'Passed' || tc.status === 'Failed'
     ).length;

@@ -54,7 +54,7 @@ export type FeatureKey =
   | 'evidence'
   | 'reports';
 
-export type FeatureSourceMap = Record<FeatureKey, 'fastapi' | 'mock'>;
+export type FeatureSourceMap = Record<FeatureKey, 'fastapi' | 'mock' | 'unavailable'>;
 
 interface AppContextValue {
   // Auth (Supabase Auth + explicit Demo Preview)
@@ -176,6 +176,15 @@ const ALL_MOCK_SOURCES: FeatureSourceMap = {
   reports: 'mock',
 };
 
+const ALL_UNAVAILABLE_SOURCES: FeatureSourceMap = {
+  projects: 'unavailable',
+  scanner: 'unavailable',
+  testCases: 'unavailable',
+  executions: 'unavailable',
+  evidence: 'unavailable',
+  reports: 'unavailable',
+};
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authSession, setAuthSession] = useState<AuthSession>(
     () => loadDemoSession() || UNAUTHENTICATED_SESSION
@@ -196,15 +205,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [notifications, setNotifications] = useState<ToastNotification[]>([]);
 
-  const [projects, setProjects] = useState<Project[]>(DEMO_PROJECTS);
-  const [testCases, setTestCases] = useState<TestCase[]>(DEMO_TEST_CASES);
-  const [scans, setScans] = useState<WebsiteScan[]>(DEMO_SCANS);
-  const [executionRuns, setExecutionRuns] = useState<TestExecutionRun[]>(DEMO_EXECUTION_RUNS);
-  const [visualComparisons, setVisualComparisons] = useState<VisualComparisonItem[]>(DEMO_VISUAL_COMPARISONS);
-  const [reports, setReports] = useState<ReportRecord[]>(DEMO_REPORTS);
+  const [projects, setProjects] = useState<Project[]>(() =>
+    dataMode === 'demo' ? DEMO_PROJECTS : []
+  );
+  const [testCases, setTestCases] = useState<TestCase[]>(() =>
+    dataMode === 'demo' ? DEMO_TEST_CASES : []
+  );
+  const [scans, setScans] = useState<WebsiteScan[]>(() =>
+    dataMode === 'demo' ? DEMO_SCANS : []
+  );
+  const [executionRuns, setExecutionRuns] = useState<TestExecutionRun[]>(() =>
+    dataMode === 'demo' ? DEMO_EXECUTION_RUNS : []
+  );
+  const [visualComparisons, setVisualComparisons] = useState<VisualComparisonItem[]>(() =>
+    dataMode === 'demo' ? DEMO_VISUAL_COMPARISONS : []
+  );
+  const [reports, setReports] = useState<ReportRecord[]>(() =>
+    dataMode === 'demo' ? DEMO_REPORTS : []
+  );
 
-  const [featureSources, setFeatureSources] = useState<FeatureSourceMap>(ALL_MOCK_SOURCES);
-  const [isLoadingData, setIsLoadingData] = useState<boolean>(false);
+  const [featureSources, setFeatureSources] = useState<FeatureSourceMap>(() =>
+    dataMode === 'demo' ? ALL_MOCK_SOURCES : ALL_UNAVAILABLE_SOURCES
+  );
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(dataMode === 'live');
   const [dataError, setDataError] = useState<string | null>(null);
 
   const isDemoSessionRef = useRef<boolean>(authSession.isDemoSession);
@@ -508,23 +531,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reportsApi.list(),
       ]);
 
+      const failures = [
+        ['test cases', tcRes],
+        ['website scans', scanRes],
+        ['test runs', execRes],
+        ['visual evidence', visRes],
+        ['reports', repRes],
+      ].filter((entry) => entry[1].status === 'rejected') as Array<
+        [string, PromiseRejectedResult]
+      >;
       const nextSources: FeatureSourceMap = {
         projects: 'fastapi',
-        scanner: scanRes.status === 'fulfilled' ? 'fastapi' : 'mock',
-        testCases: tcRes.status === 'fulfilled' ? 'fastapi' : 'mock',
-        executions: execRes.status === 'fulfilled' ? 'fastapi' : 'mock',
-        evidence: visRes.status === 'fulfilled' ? 'fastapi' : 'mock',
-        reports: repRes.status === 'fulfilled' ? 'fastapi' : 'mock',
+        scanner: scanRes.status === 'fulfilled' ? 'fastapi' : 'unavailable',
+        testCases: tcRes.status === 'fulfilled' ? 'fastapi' : 'unavailable',
+        executions: execRes.status === 'fulfilled' ? 'fastapi' : 'unavailable',
+        evidence: 'unavailable',
+        reports: repRes.status === 'fulfilled' ? 'fastapi' : 'unavailable',
       };
 
       setFeatureSources(nextSources);
-      setTestCases(tcRes.status === 'fulfilled' ? tcRes.value.data : DEMO_TEST_CASES);
-      setScans(scanRes.status === 'fulfilled' ? scanRes.value.data : DEMO_SCANS);
-      setExecutionRuns(execRes.status === 'fulfilled' ? execRes.value.data : DEMO_EXECUTION_RUNS);
+      setTestCases(tcRes.status === 'fulfilled' ? tcRes.value.data : []);
+      setScans(scanRes.status === 'fulfilled' ? scanRes.value.data : []);
+      setExecutionRuns(execRes.status === 'fulfilled' ? execRes.value.data : []);
       setVisualComparisons(
-        visRes.status === 'fulfilled' ? visRes.value.data : DEMO_VISUAL_COMPARISONS
+        visRes.status === 'fulfilled' ? visRes.value.data : []
       );
-      setReports(repRes.status === 'fulfilled' ? repRes.value.data : DEMO_REPORTS);
+      setReports(repRes.status === 'fulfilled' ? repRes.value.data : []);
+      if (failures.length > 0) {
+        setDataError(
+          failures
+            .map(([feature, result]) => `${feature}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`)
+            .join(' · ')
+        );
+      }
     } catch (err) {
       const message =
         err instanceof Error
@@ -532,7 +571,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : 'Failed to connect to FastAPI backend at /api/projects/.';
       setDataError(message);
       setProjects([]);
-      setFeatureSources(ALL_MOCK_SOURCES);
+      setTestCases([]);
+      setScans([]);
+      setExecutionRuns([]);
+      setVisualComparisons([]);
+      setReports([]);
+      setFeatureSources(ALL_UNAVAILABLE_SOURCES);
     } finally {
       setIsLoadingData(false);
     }

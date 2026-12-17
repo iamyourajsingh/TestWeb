@@ -45,14 +45,18 @@ export async function apiRequest<T>(
 
   let authHeaders: Record<string, string> = {};
   if (supabase) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const accessToken = data.session?.access_token;
-      if (accessToken) {
-        authHeaders = { Authorization: `Bearer ${accessToken}` };
-      }
-    } catch {
-      // Proceed without Authorization header if session lookup fails
+    const { data, error } = await supabase.auth.getSession();
+    if (error) {
+      throw new ApiError(
+        `Unable to retrieve the Supabase session: ${error.message}`,
+        0,
+        'AUTH_SESSION_ERROR',
+        fullUrl
+      );
+    }
+    const accessToken = data.session?.access_token;
+    if (accessToken) {
+      authHeaders = { Authorization: `Bearer ${accessToken}` };
     }
   }
 
@@ -86,7 +90,7 @@ export async function apiRequest<T>(
         throw new ApiError(detail, status, 'HTTP_ERROR', fullUrl);
       }
       throw new ApiError(
-        `Unable to reach FastAPI backend at ${fullUrl}. Ensure Uvicorn/FastAPI is running with CORS enabled, or use Temporary Mock Mode.`,
+        `Unable to reach FastAPI backend at ${fullUrl}. Ensure Uvicorn/FastAPI is running with CORS enabled, or switch to Demo Preview.`,
         0,
         'CONNECTION_REFUSED',
         fullUrl

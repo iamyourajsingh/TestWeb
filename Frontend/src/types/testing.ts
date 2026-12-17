@@ -39,6 +39,7 @@ export interface DiscoveredPage {
 
 export interface DiscoveredElement {
   id: string;
+  pageId?: string;
   pagePath: string;
   type: 'link' | 'button' | 'form';
   label: string;
@@ -135,6 +136,7 @@ export interface TestExecutionRun {
     status: 'Passed' | 'Failed' | 'Skipped';
     durationMs: number;
     errorMessage?: string;
+    screenshotUrl?: string;
   }>;
 }
 

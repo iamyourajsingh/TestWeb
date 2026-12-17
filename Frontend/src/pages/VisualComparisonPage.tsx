@@ -190,7 +190,48 @@ export const VisualComparisonPage: React.FC = () => {
 
       {/* Tab 2: Screenshot Evidence & Visual Diff */}
       {evidenceTab === 'screenshots' &&
-        (!activeItem ? (
+        (dataMode === 'live' ? (
+          failedResults.some((result) => result.screenshotUrl) ? (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {failedResults
+                .filter((result) => result.screenshotUrl)
+                .map((result) => (
+                  <article
+                    key={`${result.runId}-${result.testCaseId}`}
+                    className="rounded-2xl border border-white/10 bg-[#161616] p-5"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate font-display text-sm font-semibold text-white">
+                          {result.testCaseName}
+                        </h3>
+                        <p className="mt-1 truncate font-mono text-xs text-white/55">
+                          {result.projectName} · {result.runId}
+                        </p>
+                      </div>
+                      <StatusBadge status="Failed" />
+                    </div>
+                    <div className="mt-4 overflow-hidden rounded-xl border border-white/10 bg-[#0B0B0B]">
+                      <SafeImage
+                        src={result.screenshotUrl || ''}
+                        alt={`Failure screenshot for ${result.testCaseName}`}
+                        className="max-h-[460px] w-full object-contain"
+                      />
+                    </div>
+                    <p className="mt-3 text-xs text-white/70">
+                      {result.errorMessage || 'Assertion failed during test execution.'}
+                    </p>
+                  </article>
+                ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={Columns2}
+              title="No failure screenshots captured"
+              description="Screenshots are saved when a live browser test fails. Visual baseline comparisons are not available in the FastAPI backend yet."
+            />
+          )
+        ) : !activeItem ? (
           <EmptyState
             icon={Columns2}
             title="No screenshot evidence captured"

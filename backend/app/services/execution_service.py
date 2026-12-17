@@ -103,8 +103,9 @@ def execute_test(driver, test_case, page, elements):
 
         for element in elements:
             if element.element_type == "link":
-                if element.target_url and test_case.test_name.endswith(
-                    element.target_url
+                if element.target_url and (
+                    element.target_url in (test_case.test_steps or "")
+                    or test_case.test_name.endswith(element.target_url)
                 ):
                     target = element.target_url
                     break
@@ -128,7 +129,7 @@ def execute_test(driver, test_case, page, elements):
     return "SKIPPED", "This test type is not supported yet."
 
 
-def execute_project_tests(db: Session, project_id: str):
+def execute_project_tests(db: Session, project_id: str, test_case_ids=None):
 
     project = db.query(Project).filter(
         Project.id == project_id
@@ -137,9 +138,10 @@ def execute_project_tests(db: Session, project_id: str):
     if not project:
         raise ValueError("Project not found.")
 
-    test_cases = db.query(TestCase).filter(
-        TestCase.project_id == project_id
-    ).all()
+    query = db.query(TestCase).filter(TestCase.project_id == project_id)
+    if test_case_ids:
+        query = query.filter(TestCase.id.in_(test_case_ids))
+    test_cases = query.all()
 
     if not test_cases:
         raise ValueError("No test cases found. Generate tests first.")
@@ -229,6 +231,7 @@ def execute_project_tests(db: Session, project_id: str):
                 screenshot_path=screenshot_path
             )
 
+            test_case.status = status
             db.add(result)
 
         run.passed_tests = passed
@@ -266,5 +269,7 @@ def execute_project_tests(db: Session, project_id: str):
         "passed_tests": passed,
         "failed_tests": failed,
         "skipped_tests": skipped,
+        "started_at": run.started_at,
+        "completed_at": run.completed_at,
         "message": "Test execution completed successfully."
     }

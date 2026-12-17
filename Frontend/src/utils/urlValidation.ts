@@ -59,6 +59,22 @@ export function validateWebsiteUrl(
     return 'Please enter a valid domain name (e.g. https://example.com).';
   }
 
+  if (
+    parsed.hostname === 'localhost' ||
+    parsed.hostname.endsWith('.localhost') ||
+    parsed.hostname.endsWith('.local')
+  ) {
+    return 'Only publicly reachable websites can be scanned.';
+  }
+
+  if (parsed.username || parsed.password) {
+    return 'Website URLs must not contain credentials.';
+  }
+
+  if (parsed.port && parsed.port !== '80' && parsed.port !== '443') {
+    return 'Only standard HTTP and HTTPS ports are supported.';
+  }
+
   if (/\.(apk|ipa|aab|xapk)$/i.test(parsed.pathname)) {
     return 'Android or iOS application files (.apk, .ipa, .aab) are not supported. Enter a website URL.';
   }

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { scannerApi } from '../services/apiService';
+import { testCasesApi } from '../services/apiService';
 import {
   DiscoveredElement,
   ReportRecord,
@@ -80,7 +81,7 @@ export const ScanResultsPage: React.FC = () => {
       .catch((err) => {
         if (!active) return;
         setFetchError(
-          err instanceof Error ? err.message : 'Unable to load scan details from GET /api/scans/:scanId.'
+          err instanceof Error ? err.message : 'Unable to load scan details from the project pages endpoint.'
         );
       })
       .finally(() => {
@@ -204,8 +205,8 @@ export const ScanResultsPage: React.FC = () => {
     });
   };
 
-  const handleCreateTestCase = (el: DiscoveredElement) => {
-    const targetProject = projects[0];
+  const handleCreateTestCase = async (el: DiscoveredElement) => {
+    const targetProject = projects.find((project) => project.id === activeScan?.projectId);
     if (!targetProject) {
       notify({
         title: 'Create a project first',
@@ -233,12 +234,38 @@ export const ScanResultsPage: React.FC = () => {
       lastDurationMs: 0,
       updatedAt: new Date().toISOString(),
     };
-    setTestCases((prev) => [draft, ...prev]);
-    notify({
-      title: 'Test case created',
-      message: `Added "${draft.name}" to Test Cases.`,
-      variant: 'success',
-    });
+    try {
+      if (dataMode === 'live') {
+        const result = await testCasesApi.create({
+          projectId: targetProject.id,
+          pageId: el.pageId,
+          name: draft.name,
+          steps: draft.steps,
+          expectedResult: draft.expectedResult,
+          priority: draft.priority,
+          testType:
+            el.type === 'button'
+              ? 'BUTTON_PRESENCE'
+              : el.type === 'form'
+                ? 'FORM_PRESENCE'
+                : 'LINK_VALIDATION',
+        });
+        setTestCases((prev) => [result.data, ...prev]);
+      } else {
+        setTestCases((prev) => [draft, ...prev]);
+      }
+      notify({
+        title: 'Test case created',
+        message: `Added "${draft.name}" to Test Cases.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      notify({
+        title: 'Unable to create test case',
+        message: err instanceof Error ? err.message : 'Test case creation failed.',
+        variant: 'error',
+      });
+    }
   };
 
   if (isLoading) {
@@ -319,7 +346,7 @@ export const ScanResultsPage: React.FC = () => {
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#E11D2E]" />
           <p>
             <strong className="text-white">Demo Mode Sample Output:</strong> The results below are simulated sample error diagnostics for previewing TestWeb. Connect your FastAPI backend in{' '}
-            <strong className="text-white">FastAPI Live</strong> mode to inspect real websites via <code className="font-mono text-[#E11D2E]">POST /api/scan</code>.
+            <strong className="text-white">FastAPI Live</strong> mode to inspect real websites via the project scan endpoint.
           </p>
         </div>
       )}
@@ -641,7 +668,7 @@ export const ScanResultsPage: React.FC = () => {
                     <td className="px-5 py-3 text-right">
                       <button
                         type="button"
-                        onClick={() => handleCreateTestCase(el)}
+                        onClick={() => void handleCreateTestCase(el)}
                         className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-[#111111] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-[#E11D2E] hover:text-[#E11D2E] whitespace-nowrap"
                       >
                         <Plus className="h-3 w-3" />

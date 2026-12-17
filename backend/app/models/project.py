@@ -1,6 +1,6 @@
 ﻿import uuid
 
-from sqlalchemy import Column, String, DateTime
+from sqlalchemy import Column, String, DateTime, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 
@@ -18,6 +18,9 @@ class Project(Base):
 
     name = Column(String(150), nullable=False)
     website_url = Column(String(2048), nullable=False)
+    description = Column(Text, nullable=False, default="")
+    environment = Column(String(30), nullable=False, default="Production")
+    status = Column(String(30), nullable=False, default="Active")
 
     user_id = Column(UUID(as_uuid=True), nullable=True)
 

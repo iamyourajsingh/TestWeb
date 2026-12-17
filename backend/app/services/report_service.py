@@ -26,6 +26,7 @@ def generate_run_report(db: Session, run_id: str):
         ).first()
 
         details.append({
+            "result_id": result.id,
             "test_case_id": result.test_case_id,
             "test_name": test_case.test_name if test_case else None,
             "test_type": test_case.test_type if test_case else None,

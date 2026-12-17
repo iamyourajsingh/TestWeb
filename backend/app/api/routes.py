@@ -2,9 +2,9 @@
 from typing import List
 from app.services.report_service import generate_run_report
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from fastapi.responses import FileResponse
 from app.services.pdf_service import generate_pdf_report
 from app.core.database import get_db
 from app.services.validation_service import validate_website_url
@@ -12,7 +12,7 @@ from app.models.project import Project
 from app.models.discovery import DiscoveredPage, DiscoveredElement
 from app.models.test_case import TestCase
 from app.models.execution import TestRun, TestResult
-from app.schemas.project import ProjectCreate, ProjectResponse
+from app.schemas.project import ProjectCreate, ProjectResponse, ProjectUpdate
 from app.services.regression_service import compare_test_runs
 from app.services.discovery_service import discover_website
 from app.services.test_case_service import generate_test_cases
@@ -20,9 +20,66 @@ from app.services.execution_service import execute_project_tests
 
 
 router = APIRouter(prefix="/api/projects", tags=["Projects"])
+test_cases_router = APIRouter(prefix="/api/test-cases", tags=["Test Cases"])
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 SCREENSHOT_DIR = (BACKEND_DIR / "screenshots").resolve()
+
+
+def serialize_project(db: Session, project: Project) -> ProjectResponse:
+    latest_run = db.query(TestRun).filter(
+        TestRun.project_id == project.id
+    ).order_by(TestRun.started_at.desc()).first()
+    test_count = db.query(TestCase).filter(
+        TestCase.project_id == project.id
+    ).count()
+    pass_rate = (
+        round(latest_run.passed_tests / latest_run.total_tests * 100, 1)
+        if latest_run and latest_run.total_tests
+        else 0
+    )
+    return ProjectResponse.model_validate(project).model_copy(update={
+        "test_count": test_count,
+        "last_run_at": latest_run.started_at if latest_run else None,
+        "pass_rate": pass_rate,
+    })
+
+
+class TestCaseCreate(BaseModel):
+    project_id: str
+    page_id: str | None = None
+    test_name: str = Field(min_length=1, max_length=200)
+    test_steps: str = Field(min_length=1)
+    expected_result: str = Field(min_length=1)
+    priority: str = "Medium"
+    status: str = "Pending"
+    test_type: str = "PAGE_AVAILABILITY"
+
+
+class TestCaseUpdate(BaseModel):
+    project_id: str | None = None
+    test_name: str | None = Field(default=None, min_length=1, max_length=200)
+    test_steps: str | None = Field(default=None, min_length=1)
+    expected_result: str | None = Field(default=None, min_length=1)
+    priority: str | None = None
+    status: str | None = None
+
+
+def serialize_test_case(db: Session, test_case: TestCase) -> dict:
+    project = db.query(Project).filter(Project.id == test_case.project_id).first()
+    return {
+        "id": test_case.id,
+        "project_id": test_case.project_id,
+        "project_name": project.name if project else "Unknown Project",
+        "test_name": test_case.test_name,
+        "test_description": test_case.test_description,
+        "test_type": test_case.test_type,
+        "test_steps": test_case.test_steps,
+        "expected_result": test_case.expected_result,
+        "priority": test_case.priority or "Medium",
+        "status": test_case.status,
+        "created_at": test_case.created_at,
+    }
 
 
 # CREATE PROJECT
@@ -39,21 +96,25 @@ def create_project(data: ProjectCreate, db: Session = Depends(get_db)):
 
     project = Project(
         name=data.name,
-        website_url=website_url
+        website_url=website_url,
+        description=data.description,
+        environment=data.environment,
+        status=data.status,
     )
 
     db.add(project)
     db.commit()
     db.refresh(project)
 
-    return project
+    return serialize_project(db, project)
 
 # GET ALL PROJECTS
 @router.get("/", response_model=List[ProjectResponse])
 def get_projects(db: Session = Depends(get_db)):
-    return db.query(Project).order_by(
+    projects = db.query(Project).order_by(
         Project.created_at.desc()
     ).all()
+    return [serialize_project(db, project) for project in projects]
 
 
 # GET SINGLE PROJECT
@@ -66,7 +127,34 @@ def get_project(project_id: str, db: Session = Depends(get_db)):
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    return project
+    return serialize_project(db, project)
+
+
+@router.put("/{project_id}", response_model=ProjectResponse)
+def update_project(
+    project_id: str,
+    data: ProjectUpdate,
+    db: Session = Depends(get_db)
+):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    updates = data.model_dump(exclude_unset=True)
+    if "website_url" in updates:
+        try:
+            validate_website_url(str(updates["website_url"]))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        project.website_url = str(updates["website_url"])
+
+    for field in ("name", "description", "environment", "status"):
+        if field in updates and updates[field] is not None:
+            setattr(project, field, updates[field])
+
+    db.commit()
+    db.refresh(project)
+    return serialize_project(db, project)
 
 
 # SCAN WEBSITE
@@ -258,6 +346,20 @@ def execute_tests(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.post("/{project_id}/tests/{test_case_id}/execute")
+def execute_single_test(
+    project_id: str,
+    test_case_id: str,
+    db: Session = Depends(get_db)
+):
+    try:
+        return execute_project_tests(db, project_id, [test_case_id])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
@@ -456,3 +558,103 @@ def download_run_pdf(run_id: str):
 
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+@test_cases_router.get("/")
+def list_test_cases(project_id: str | None = None, db: Session = Depends(get_db)):
+    query = db.query(TestCase)
+    if project_id:
+        query = query.filter(TestCase.project_id == project_id)
+    test_cases = query.order_by(TestCase.created_at.desc()).all()
+    return [serialize_test_case(db, test_case) for test_case in test_cases]
+
+
+@test_cases_router.post("/", status_code=201)
+def create_test_case(data: TestCaseCreate, db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == data.project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    page_query = db.query(DiscoveredPage).filter(
+        DiscoveredPage.project_id == data.project_id
+    )
+    if data.page_id:
+        page_query = page_query.filter(DiscoveredPage.id == data.page_id)
+    page = page_query.order_by(DiscoveredPage.discovered_at.asc()).first()
+    if not page:
+        raise HTTPException(
+            status_code=400,
+            detail="Scan the project before creating executable test cases."
+        )
+
+    test_case = TestCase(
+        project_id=data.project_id,
+        page_id=page.id,
+        test_name=data.test_name,
+        test_description="",
+        test_type=data.test_type,
+        test_steps=data.test_steps,
+        expected_result=data.expected_result,
+        priority=data.priority,
+        status=data.status.upper() if data.status.upper() in {
+            "NOT_RUN", "PASSED", "FAILED", "SKIPPED", "RUNNING"
+        } else "NOT_RUN",
+    )
+    db.add(test_case)
+    db.commit()
+    db.refresh(test_case)
+    return serialize_test_case(db, test_case)
+
+
+@test_cases_router.patch("/{test_case_id}")
+def update_test_case(
+    test_case_id: str,
+    data: TestCaseUpdate,
+    db: Session = Depends(get_db)
+):
+    test_case = db.query(TestCase).filter(TestCase.id == test_case_id).first()
+    if not test_case:
+        raise HTTPException(status_code=404, detail="Test case not found")
+
+    updates = data.model_dump(exclude_unset=True)
+    if "project_id" in updates:
+        project = db.query(Project).filter(Project.id == updates["project_id"]).first()
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        page = db.query(DiscoveredPage).filter(
+            DiscoveredPage.project_id == project.id
+        ).order_by(DiscoveredPage.discovered_at.asc()).first()
+        if not page:
+            raise HTTPException(status_code=400, detail="Scan the project before moving test cases.")
+        test_case.project_id = project.id
+        test_case.page_id = page.id
+
+    for field in ("test_name", "test_steps", "expected_result", "priority"):
+        if field in updates and updates[field] is not None:
+            setattr(test_case, field, updates[field])
+    if "status" in updates and updates["status"] is not None:
+        status = updates["status"].upper()
+        test_case.status = status if status in {
+            "NOT_RUN", "PENDING", "PASSED", "FAILED", "SKIPPED", "RUNNING"
+        } else "NOT_RUN"
+
+    db.commit()
+    db.refresh(test_case)
+    return serialize_test_case(db, test_case)
+
+
+@test_cases_router.delete("/{test_case_id}", status_code=204)
+def delete_test_case(test_case_id: str, db: Session = Depends(get_db)):
+    test_case = db.query(TestCase).filter(TestCase.id == test_case_id).first()
+    if not test_case:
+        raise HTTPException(status_code=404, detail="Test case not found")
+    has_results = db.query(TestResult.id).filter(
+        TestResult.test_case_id == test_case_id
+    ).first()
+    if has_results:
+        raise HTTPException(
+            status_code=409,
+            detail="Test cases with execution history cannot be deleted."
+        )
+    db.delete(test_case)
+    db.commit()

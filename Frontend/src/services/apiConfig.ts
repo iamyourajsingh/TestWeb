@@ -32,9 +32,9 @@ export function setStoredApiBaseUrl(url: string): void {
 export function getStoredDataMode(): DataSourceMode {
   try {
     const saved = localStorage.getItem(STORAGE_KEYS.DATA_MODE);
-    return saved === 'live' ? 'live' : 'demo';
+    return saved === 'demo' ? 'demo' : 'live';
   } catch {
-    return 'demo';
+    return 'live';
   }
 }
 

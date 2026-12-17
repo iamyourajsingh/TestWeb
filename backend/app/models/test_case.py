@@ -29,6 +29,7 @@ class TestCase(Base):
 
     test_steps = Column(Text, nullable=False)
     expected_result = Column(Text, nullable=False)
+    priority = Column(String(30), nullable=False, default="Medium")
 
     status = Column(String(30), default="NOT_RUN", nullable=False)
 

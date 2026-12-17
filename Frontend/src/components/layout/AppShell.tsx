@@ -321,7 +321,7 @@ export const AppShell: React.FC = () => {
             <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
               <span>
                 <strong className="text-white">FastAPI Live:</strong> Synced via{' '}
-                <code className="font-mono text-[#E11D2E]">/api/projects/</code>. Modules without live endpoints yet fall back to labeled sample data.
+                <code className="font-mono text-[#E11D2E]">/api/projects/</code>. Features without backend support are shown as unavailable in Live mode.
               </span>
               <span className="font-mono text-[11px] text-white/60">
                 Projects: {featureSources.projects.toUpperCase()} · Executions: {featureSources.executions.toUpperCase()}

@@ -12,39 +12,39 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { buildDemoScanResult } from '../data/demoData';
-import { scannerApi } from '../services/apiService';
+import { projectsApi, scannerApi } from '../services/apiService';
 import { validateWebsiteUrl } from '../utils/urlValidation';
 
 const SCAN_STAGES = [
   {
     id: 'availability',
-    title: 'Checking Website Availability & HTTP Headers',
-    detail: 'Verifying DNS reachability, TLS handshake, and root response codes.',
+    title: 'Checking Website Availability',
+    detail: 'Validating public DNS and the website response.',
   },
   {
     id: 'discovery',
     title: 'Discovering Pages & Navigation Routes',
-    detail: 'Mapping internal navigation menus, sitemaps, and interactive views.',
+    detail: 'Following same-origin links, up to the backend page limit.',
   },
   {
     id: 'links',
-    title: 'Inspecting Broken Links & HTTP Errors',
-    detail: 'Testing hyperlinks for 404 Not Found, 500 Server Error, and redirect loops.',
+    title: 'Recording Page Response Status',
+    detail: 'Capturing status codes and reporting pages that cannot be fetched.',
   },
   {
     id: 'console',
-    title: 'Capturing JavaScript Console & Network Requests',
-    detail: 'Monitoring uncaught runtime exceptions and failed XHR / Fetch requests.',
+    title: 'Discovering Interactive Controls',
+    detail: 'Collecting links, buttons, forms, and input fields from page markup.',
   },
   {
     id: 'assets',
-    title: 'Validating Images, CSS & JS Loading',
-    detail: 'Checking for missing images, broken stylesheets, and failed script bundles.',
+    title: 'Capturing Page Titles',
+    detail: 'Recording page titles and discovered element details.',
   },
   {
     id: 'forms',
-    title: 'Testing Page Load Speed & Form Functionality',
-    detail: 'Evaluating load timings, form submission controls, and compiling diagnostics.',
+    title: 'Saving Scan Results',
+    detail: 'Saving discovered pages, controls, and failed page details.',
   },
 ];
 
@@ -52,7 +52,7 @@ export const ScanningProgressPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { dataMode, setDataMode, setScans, notify } = useApp();
+  const { dataMode, setDataMode, setProjects, setScans, notify } = useApp();
 
   const stateUrl = (location.state as { url?: string } | null)?.url;
   const queryUrl = searchParams.get('url') || '';
@@ -108,7 +108,7 @@ export const ScanningProgressPage: React.FC = () => {
       return;
     }
 
-    // Live FastAPI backend workflow: POST /api/scan + poll GET /api/scans/:scanId
+    // The FastAPI project scan endpoint runs synchronously and returns its persisted project ID.
     const stageTicker = window.setInterval(() => {
       setActiveStageIndex((prev) => {
         const next = Math.min(prev + 1, SCAN_STAGES.length - 1);
@@ -129,7 +129,6 @@ export const ScanningProgressPage: React.FC = () => {
         setStageMessage(currentScan.currentStage);
       }
 
-      // Poll GET /api/scans/:scanId if backend returns async Scanning status
       let attempts = 0;
       while (currentScan.status === 'Scanning' && attempts < 45) {
         if (cancelledRef.current) {
@@ -160,6 +159,13 @@ export const ScanningProgressPage: React.FC = () => {
       setProgressPercent(100);
       setActiveStageIndex(SCAN_STAGES.length - 1);
       setStageMessage('Scan Completed');
+      if (currentScan.projectId) {
+        const projectRes = await projectsApi.getById(currentScan.projectId);
+        setProjects((prev) => [
+          projectRes.data,
+          ...prev.filter((project) => project.id !== projectRes.data.id),
+        ]);
+      }
       setScans((prev) => [currentScan, ...prev.filter((s) => s.id !== currentScan.id)]);
 
       notify({
@@ -175,7 +181,7 @@ export const ScanningProgressPage: React.FC = () => {
       const message =
         err instanceof Error
           ? err.message
-          : 'Unable to reach TestWeb scanner API (POST /api/scan).';
+          : 'Unable to reach the FastAPI project scan endpoint.';
       setScanError(message);
     }
   }, [dataMode, navigate, notify, runDemoPreview, setScans, targetUrl, urlValidationError]);

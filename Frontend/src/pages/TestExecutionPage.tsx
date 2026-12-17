@@ -169,19 +169,38 @@ export const TestExecutionPage: React.FC = () => {
     }
 
     setIsExecuting(true);
-    setProgress(25);
+    setProgress(5);
     setRunningLabel('Dispatching suite to backend runner...');
     try {
-      const res = await executionApi.runAll(
-        selectedProjectId === 'All' ? undefined : selectedProjectId
+      const targetProjects =
+        selectedProjectId === 'All'
+          ? projects.filter((project) => scopedTests.some((test) => test.projectId === project.id))
+          : projects.filter((project) => project.id === selectedProjectId);
+      const runs: TestExecutionRun[] = [];
+      for (const project of targetProjects) {
+        setRunningLabel(`Running tests for ${project.name}...`);
+        const res = await executionApi.runAll(project.id);
+        runs.push(res.data);
+        setProgress(Math.round((runs.length / targetProjects.length) * 100));
+      }
+      setExecutionRuns((prev) => [...runs, ...prev]);
+      if (runs[0]) setActiveRunId(runs[0].id);
+      const results = runs.flatMap((run) => run.results);
+      setTestCases((prev) =>
+        prev.map((test) => {
+          const result = results.find((item) => item.testCaseId === test.id);
+          return result
+            ? { ...test, status: result.status, lastDurationMs: result.durationMs }
+            : test;
+        })
       );
-      setExecutionRuns((prev) => [res.data, ...prev]);
-      setActiveRunId(res.data.id);
+      const passed = runs.reduce((total, run) => total + run.passed, 0);
+      const failed = runs.reduce((total, run) => total + run.failed, 0);
       setProgress(100);
       notify({
         title: 'Suite execution completed',
-        message: `${res.data.passed} passed, ${res.data.failed} failed`,
-        variant: res.data.failed > 0 ? 'warning' : 'success',
+        message: `${passed} passed, ${failed} failed across ${runs.length} project(s)`,
+        variant: failed > 0 ? 'warning' : 'success',
       });
     } catch (err) {
       notify({
@@ -204,9 +223,19 @@ export const TestExecutionPage: React.FC = () => {
     setProgress(40);
     setRunningLabel(`Running ${tc.name}...`);
     try {
-      const res = await executionApi.runSingle(tc.id);
+      const res = await executionApi.runSingle(tc.projectId, tc.id);
       setExecutionRuns((prev) => [res.data, ...prev]);
       setActiveRunId(res.data.id);
+      const result = res.data.results[0];
+      if (result) {
+        setTestCases((prev) =>
+          prev.map((test) =>
+            test.id === result.testCaseId
+              ? { ...test, status: result.status, lastDurationMs: result.durationMs }
+              : test
+          )
+        );
+      }
       setProgress(100);
       notify({
         title: 'Test executed',

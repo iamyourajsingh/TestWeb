@@ -20,16 +20,16 @@ import { useApp } from '../context/AppContext';
 import { validateWebsiteUrl } from '../utils/urlValidation';
 
 const CHECK_CATEGORIES = [
-  { label: 'Website Availability & Uptime', icon: Globe },
-  { label: 'Broken Links & Redirects', icon: Link2Off },
-  { label: 'HTTP Status Errors (404, 500)', icon: ShieldAlert },
-  { label: 'JavaScript Console Errors', icon: Terminal },
-  { label: 'Failed Network Requests', icon: Network },
-  { label: 'Missing or Broken Images', icon: ImageOff },
-  { label: 'CSS & JS Loading Failures', icon: FileCode2 },
-  { label: 'Page Loading Problems', icon: Zap },
-  { label: 'Navigation Errors', icon: AlertTriangle },
-  { label: 'Form Functionality Checks', icon: FormInput },
+  { label: 'Public website URL and HTTP/HTTPS validation', icon: Globe },
+  { label: 'Website DNS resolution', icon: Network },
+  { label: 'Page response status codes', icon: ShieldAlert },
+  { label: 'Same-origin page discovery (up to 10 pages)', icon: Radar },
+  { label: 'Internal link discovery', icon: Link2Off },
+  { label: 'Button discovery', icon: Terminal },
+  { label: 'Form discovery', icon: FormInput },
+  { label: 'Input, textarea, and select discovery', icon: FileCode2 },
+  { label: 'Page title capture', icon: AlertTriangle },
+  { label: 'Failed page reporting', icon: ImageOff },
 ];
 
 export const WebsiteScannerPage: React.FC = () => {
@@ -128,7 +128,7 @@ export const WebsiteScannerPage: React.FC = () => {
             <p className="text-xs font-medium text-[#E11D2E]">{urlError}</p>
           ) : (
             <p className="text-xs text-white/50">
-              Example: <span className="font-mono text-white/75">https://example.com</span> · Supports HTTP and HTTPS websites only.
+              Example: <span className="font-mono text-white/75">https://example.com</span> · Public HTTP and HTTPS websites only.
             </p>
           )}
         </div>
@@ -138,7 +138,7 @@ export const WebsiteScannerPage: React.FC = () => {
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#E11D2E]" />
             <span>
               <strong className="text-white">Demo Mode Active:</strong> Scanning previews the animated workflow with clearly labeled sample diagnostics. Switch to{' '}
-              <strong className="text-[#E11D2E]">FastAPI Live</strong> in the header to scan real websites via <code className="font-mono text-white">/api/scan</code>.
+              <strong className="text-[#E11D2E]">FastAPI Live</strong> in the header to scan real websites through <code className="font-mono text-white">POST /api/projects/{'{project_id}'}/scan</code>.
             </span>
           </div>
         )}
@@ -152,7 +152,7 @@ export const WebsiteScannerPage: React.FC = () => {
               What TestWeb Checks Automatically
             </h3>
             <p className="mt-0.5 text-xs text-white/55">
-              Every scan inspects functional, network, asset, and console health across discovered pages.
+              The backend discovers public pages and page controls, and reports page fetch failures.
             </p>
           </div>
         </div>
